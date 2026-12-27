@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rozpíjení — Aj kultúra môže byť hniloba</title>
+<style>
+:root{color-scheme:dark;--bg:#181719;--panel:#201e22;--line:#3c383f;--muted:#b7adb9;--accent:#e0bbec;--white:#f4edf1}
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:var(--bg);color:var(--white);font:14px system-ui,sans-serif}
+header{height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid var(--line);gap:20px}
+h1{font:italic 30px/1 Georgia,serif;margin:0} header p{margin:6px 0 0;color:var(--muted);font-size:12px}
+button,input,select{font:inherit}button,select,input[type=text]{min-height:36px;border:1px solid var(--line);background:#29262c;color:inherit;padding:7px 10px;border-radius:4px}button{cursor:pointer}button:hover{border-color:var(--accent)}button[aria-pressed=true],button.primary{background:var(--accent);color:#25132b;border-color:var(--accent)}
+#workspace{display:flex;flex-flow:row nowrap;align-items:stretch;width:100%;height:calc(100dvh - 60px);min-height:0}
+#controls{flex:0 0 300px;min-height:0;min-width:0;background:var(--panel);border-right:1px solid var(--line);padding:12px 14px;display:grid;align-content:start;gap:10px;overflow:auto;overscroll-behavior:contain}
+section{border-bottom:1px solid var(--line);padding-bottom:10px;display:grid;gap:6px}
+section:last-child{border-bottom:0;padding-bottom:0}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:.13em;color:var(--muted);margin:0}
+aside button,aside select{min-height:30px;padding:4px 8px}
+.mode-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.mode-panel{display:grid;gap:5px}.mode-panel[hidden]{display:none}
+select{width:100%}
+textarea{width:100%;resize:vertical;min-height:54px;padding:5px 7px;font:inherit;line-height:1.15;color:inherit;background:#29262c;border:1px solid var(--line);border-radius:4px}
+.slider-label{display:flex;justify-content:space-between;gap:8px}
+input[type=range]{width:100%;margin:0;accent-color:var(--accent)}
+small{color:var(--muted);line-height:1.45}small:empty{display:none}
+.export-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.export-buttons button{font-size:12px;line-height:1.15}
+.stage{flex:1 1 0;display:grid;align-content:center;justify-items:center;min-width:0;min-height:0;overflow:hidden;padding:14px;gap:7px}
+.sheet{--sheet-height:calc(100dvh - 112px);max-width:100%;height:auto;max-height:var(--sheet-height);object-fit:contain;box-shadow:0 14px 40px #0007;background:repeating-conic-gradient(#ded9dd 0% 25%,#f2edf1 0% 50%) 0 0/18px 18px;display:block}
+.sheet-wrap{width:100%;display:flex;justify-content:center}.caption{font-size:11px;color:var(--muted);font-family:monospace;text-align:center}
+@media(max-width:600px){
+  header{height:50px;padding:0 12px}h1{font-size:26px}header p{display:none}
+  #workspace{height:calc(100dvh - 50px)}
+  .stage{padding:8px}
+  #controls{flex-basis:min(54vw,245px);padding:8px}
+  .mode-picker button{font-size:11px;padding-inline:2px}
+  .export-buttons{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<header><div><h1>Rozpíjení</h1><p>Aj kultúra môže byť hniloba</p></div></header>
+<div id="workspace" style="display:flex;flex-direction:row;flex-wrap:nowrap">
+<aside id="controls" aria-label="Nastavení animace">
+<section>
+<div class="mode-picker" role="group" aria-label="Typ motivu">
+<button id="modeTitle" aria-pressed="true">Nápis</button>
+<button id="modeBlot" aria-pressed="false">Kaňky</button>
+<button id="modeElement" aria-pressed="false">Prvky</button>
+</div>
+<div class="mode-panel" id="titleControls">
+<label for="titleText">Vlastní text</label>
+<textarea id="titleText" rows="3" maxlength="400">Aj kultúra
+môže byť
+hniloba</textarea>
+<button id="animate" class="primary">Přehrát novou variantu</button>
+</div>
+<div class="mode-panel" id="blotControls" hidden>
+<select id="shape" aria-label="Tvar kaňky">
+<option value="pool">Skvrna</option>
+<option value="streak">Šmouha</option>
+<option value="ring">Otisk kruhu</option>
+<option value="splash">Rozstřik</option>
+</select>
+<button id="newBlot" class="primary">Vytvořit novou kaňku</button>
+</div>
+<div class="mode-panel" id="elementControls" hidden>
+<select id="elementShape" aria-label="Typ prvku">
+<option value="arrow">Rovná šipka</option>
+<option value="curve">Zahnutá šipka</option>
+<option value="double">Obousměrná šipka</option>
+<option value="underline">Podtržení</option>
+<option value="cross">Křížek</option>
+<option value="star">Hvězdička</option>
+</select>
+<select id="direction" aria-label="Natočení prvku">
+<option value="0">Původní směr</option>
+<option value="90">Otočit o 90°</option>
+<option value="180">Otočit o 180°</option>
+<option value="270">Otočit o 270°</option>
+</select>
+<button id="newElement" class="primary">Vytvořit novou variantu</button>
+</div>
+<button id="pause" aria-pressed="false">Pozastavit</button>
+<label class="slider-label" for="bleed">Rozpití <output id="bleedValue" for="bleed">55 %</output></label>
+<input id="bleed" type="range" min="0" max="100" value="55">
+</section>
+<section><h2>Pozadí</h2>
+<select id="background" aria-label="Pozadí">
+<option value="watercolor">Tyrkysová a růžová</option>
+<option value="indigo">Indigová vodovka</option>
+<option value="paper">Krémový papír</option>
+<option value="white">Bílá</option>
+<option value="transparent">Průhledné</option>
+<option value="custom" hidden>Vlastní obrázek</option>
+</select>
+<button id="pick">Nahrát vlastní obrázek</button>
+<input id="upload" type="file" accept="image/*" hidden>
+<small id="uploadStatus" role="status"></small>
+</section>
+<section><h2>Formát a export</h2>
+<select id="format" aria-label="Formát">
+<option value="post">Příspěvek · 4:5</option><option value="story">Stories · 9:16</option><option value="web">Web · 16:9</option><option value="square">Čtverec · 1:1</option>
+</select>
+<div class="export-buttons">
+<button id="export">Stáhnout PNG</button>
+<button id="textExport">Stáhnout jen text · PNG</button>
+<button id="printPng">Stáhnout text pro tisk · PNG</button>
+<button id="svgExport">Stáhnout text v křivkách · SVG</button>
+</div>
+<button id="videoExport">Stáhnout animaci · video</button>
+<small id="exportStatus" role="status" aria-live="polite"></small>
+</section>
+</aside>
+<main class="stage"><div class="sheet-wrap"><canvas id="sheet" class="sheet" aria-label="Animovaný název filmu"></canvas></div><div id="caption" class="caption"></div></main>
+</div>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const sheet = byId('sheet');
+const context = sheet.getContext('2d');
+const titleLayer = document.createElement('canvas');
+const titleContext = titleLayer.getContext('2d');
+const backdrop = document.createElement('canvas');
+const backdropContext = backdrop.getContext('2d');
+let customBackground = null;
+let uploadVersion = 0;
+let variant = Math.floor(Math.random()*100000);
+const formats = {
+  post: [1080, 1350], story: [1080, 1920], web: [1920, 1080], square: [1080, 1080]
+};
+let width, height, image, water, nextWater, pigment, settled, original, next, grain, fiber, horizontal, vertical, edgeWarp;
+let paused = false, active = 0, dirty = true;
+let writing = null;
+let video = null;
+let mode = 'title';
+let bleed = Number(byId('bleed').value)/100;
+const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+function noise(x, y) {
+  let n = Math.imul(x + 197, 374761393) ^ Math.imul(y + 59, 668265263);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+function paperNoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const top = noise(ix, iy) * (1-fx) + noise(ix+1, iy) * fx;
+  const bottom = noise(ix, iy+1) * (1-fx) + noise(ix+1, iy+1) * fx;
+  return top * (1-fy) + bottom * fy;
+}
+function reset() {
+  writing = null;
+  const [outWidth, outHeight] = formats[byId('format').value];
+  const scale = 520 / Math.max(outWidth, outHeight);
+  width = Math.round(outWidth * scale);
+  height = Math.round(outHeight * scale);
+  sheet.width = titleLayer.width = backdrop.width = width;
+  sheet.height = titleLayer.height = backdrop.height = height;
+  sheet.style.width = 'min(' + Math.round(outWidth / Math.max(outWidth, outHeight) * 810) + 'px, calc(var(--sheet-height) * ' + (outWidth/outHeight) + '))';
+  sheet.style.aspectRatio = outWidth + ' / ' + outHeight;
+  const length = width * height;
+  image = titleContext.createImageData(width, height);
+  water = new Float32Array(length);
+  nextWater = new Float32Array(length);
+  settled = Array.from({length:3}, () => new Float32Array(length));
+  original = Array.from({length:3}, () => new Float32Array(length));
+  pigment = Array.from({length:3}, () => new Float32Array(length));
+  next = Array.from({length:3}, () => new Float32Array(length));
+  grain = new Float32Array(length);
+  fiber = new Float32Array(length);
+  horizontal = new Float32Array(length);
+  vertical = new Float32Array(length);
+  edgeWarp = new Float32Array(length);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = y * width + x;
+    grain[i] = noise(x,y);
+    const across = paperNoise(x/13, (y+x*.34)/1.8);
+    const down = paperNoise((x-y*.27)/1.8, y/13);
+    const cloud = paperNoise(x/21, y/21);
+    horizontal[i] = .19 + 1.15 * across * across;
+    vertical[i] = .19 + 1.15 * down * down;
+    fiber[i] = .54 + .47 * grain[i] + .35 * cloud;
+    edgeWarp[i] = (cloud-.5)*8 + (Math.max(across,down)-.48)*7 + (grain[i]-.5)*1.5;
+  }
+  byId('caption').textContent = outWidth + ' × ' + outHeight + ' px';
+  active = 0;
+  updateBackground();
+  dirty = true;
+}
+function inkStrength(color) {
+  return [1,3,5].map(offset => -Math.log(Math.max(8, parseInt(color.slice(offset, offset+2),16)) / 255));
+}
+function dab(x, y, radius, color, amount) {
+  const xStart = Math.max(0, Math.floor(x-radius-9));
+  const yStart = Math.max(0, Math.floor(y-radius-9));
+  for (let py = yStart; py < Math.min(height,y+radius+9); py++) {
+    for (let px = xStart; px < Math.min(width,x+radius+9); px++) {
+      const i = py * width + px;
+      const distance = Math.hypot(px+.5-x, py+.5-y) / radius;
+      const warp = edgeWarp[i]/Math.max(14,radius);
+      const load = amount*clamp((1-distance+warp)*(color ? 3.2 : 2.4),0,1);
+      if (!color) {
+        water[i] = Math.min(1,water[i]+load*.74);
+        continue;
+      }
+      water[i] = Math.min(1,water[i]+load*1.6);
+      const layer = water[i] > .035 ? pigment : settled;
+      for (let c=0;c<3;c++) {
+        const ink = load*color[c];
+        original[c][i] = Math.min(8,original[c][i]+ink);
+        layer[c][i] = Math.min(8,layer[c][i]+ink);
+      }
+    }
+  }
+  dirty = true;
+  active = 420;
+}
+function spread() {
+  nextWater.set(water);
+  for (let c = 0; c < 3; c++) next[c].set(pigment[c]);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (x + 1 < width && (water[i] >= .012 || water[i + 1] >= .012)) exchange(i, i + 1, horizontal[i]);
+      if (y + 1 < height && (water[i] >= .012 || water[i + width] >= .012)) exchange(i, i + width, vertical[i]);
+    }
+  }
+  [pigment, next] = [next, pigment];
+  for (let i = 0; i < water.length; i++) {
+    const moisture = nextWater[i];
+    water[i] = Math.max(0, moisture - .0027 * fiber[i]);
+    // The thin film at a drying edge leaves more pigment in the paper.
+    if (!pigment[0][i] && !pigment[1][i] && !pigment[2][i]) continue;
+    const edge = clamp(1 - moisture / .36, 0, 1);
+    deposit(i, water[i] < .012 ? 1 : .0015 + .21 * edge * edge * fiber[i]);
+  }
+  dirty = true;
+}
+function deposit(i, fraction) {
+  for (let c = 0; c < 3; c++) {
+    const amount = pigment[c][i] * fraction;
+    settled[c][i] += amount;
+    pigment[c][i] -= amount;
+  }
+}
+function exchange(a, b, permeability) {
+  const wetA = water[a];
+  const wetB = water[b];
+  const flow = (wetA - wetB) * .19 * permeability;
+  nextWater[a] -= flow;
+  nextWater[b] += flow;
+  const mixing = .116 * Math.min(wetA, wetB) * permeability;
+  const carrier = Math.max(wetA, wetB);
+  const drift = flow * 1.25 / Math.max(.09, carrier);
+  for (let c = 0; c < 3; c++) {
+    const p = pigment[c];
+    const transfer = (p[a] - p[b]) * mixing + drift * (flow > 0 ? p[a] : p[b]);
+    next[c][a] -= transfer;
+    next[c][b] += transfer;
+  }
+}
+const washes = {
+  watercolor: [
+    [.09,.35,.47,.39,[36,161,182],.90],
+    [.34,.19,.34,.23,[45,174,184],.43],
+    [.83,.70,.41,.38,[237,39,112],.80],
+    [.49,.89,.41,.28,[249,118,101],.68],
+    [.99,.88,.25,.35,[43,23,127],.89]
+  ],
+  indigo: [
+    [.10,.24,.50,.32,[42,64,151],.76],
+    [.87,.76,.53,.42,[52,34,136],.75],
+    [.67,1,.48,.30,[28,25,82],.68]
+  ]
+};
+function updateBackground() {
+  const name = byId('background').value;
+  backdropContext.clearRect(0,0,width,height);
+  dirty = true;
+  if (name === 'transparent') return;
+  if (name === 'custom' && customBackground) {
+    drawUpload(backdropContext,width,height);
+    return;
+  }
+  if (name === 'white') {
+    backdropContext.fillStyle = '#fff';
+    backdropContext.fillRect(0,0,width,height);
+    return;
+  }
+  const background = backdropContext.createImageData(width,height);
+  const fields = washes[name] ?? [];
+  for (let y=0;y<height;y++) for (let x=0;x<width;x++) {
+    const i = y*width+x;
+    const texture = (grain[i]-.5)*17 + (fiber[i]-.9)*10;
+    const rgb = [248+texture,234+texture,210+texture];
+    for (const [cx,cy,rx,ry,color,strength] of fields) {
+      const dx = (x/width-cx)/rx;
+      const dy = (y/height-cy)/ry;
+      const distance = Math.sqrt(dx*dx+dy*dy) + edgeWarp[i]*.026;
+      const coverage = clamp((1.08-distance)*2.1,0,1)*strength;
+      const rim = clamp(1-Math.abs(distance-.91)*12,0,1)*coverage*.30;
+      for (let c=0;c<3;c++) rgb[c] += (color[c]-rgb[c])*(coverage+rim);
+    }
+    const offset = i*4;
+    background.data[offset] = rgb[0];
+    background.data[offset+1] = rgb[1];
+    background.data[offset+2] = rgb[2];
+    background.data[offset+3] = 255;
+  }
+  backdropContext.putImageData(background,0,0);
+}
+function drawUpload(target,w,h) {
+  const ratio = Math.max(w/customBackground.naturalWidth,h/customBackground.naturalHeight);
+  const imageWidth = customBackground.naturalWidth*ratio;
+  const imageHeight = customBackground.naturalHeight*ratio;
+  target.drawImage(customBackground,(w-imageWidth)/2,(h-imageHeight)/2,imageWidth,imageHeight);
+}
+function renderTitle() {
+  const pixels = image.data;
+  for (let i=0;i<water.length;i++) {
+    const offset = i*4;
+    const texture = .53 + .67*grain[i] + .25*fiber[i];
+    const red = 1-Math.exp(-Math.max(0,(1-bleed)*original[0][i]*texture+bleed*(pigment[0][i]+settled[0][i]*texture)));
+    const green = 1-Math.exp(-Math.max(0,(1-bleed)*original[1][i]*texture+bleed*(pigment[1][i]+settled[1][i]*texture)));
+    const blue = 1-Math.exp(-Math.max(0,(1-bleed)*original[2][i]*texture+bleed*(pigment[2][i]+settled[2][i]*texture)));
+    const alpha = Math.max(red,green,blue);
+    pixels[offset] = alpha ? 255*(1-red/alpha) : 0;
+    pixels[offset+1] = alpha ? 255*(1-green/alpha) : 0;
+    pixels[offset+2] = alpha ? 255*(1-blue/alpha) : 0;
+    pixels[offset+3] = 255*alpha;
+  }
+  titleContext.putImageData(image,0,0);
+}
+function render() {
+  renderTitle();
+  context.clearRect(0,0,width,height);
+  context.drawImage(backdrop,0,0);
+  context.drawImage(titleLayer,0,0);
+}
+function tick(time) {
+  if (time - last >= 30) {
+    const elapsed = Math.min(60, time - last);
+    last = time;
+    const wasWriting = Boolean(writing);
+    if (!paused && writing) drawWriting(elapsed);
+    if (!paused && active > 0) {
+      spread();
+      active--;
+    }
+    if (dirty) {
+      render();
+      dirty = false;
+    }
+    if (video) drawVideoFrame(wasWriting ? 0 : elapsed);
+  }
+  requestAnimationFrame(tick);
+}
+let last = 0;
+// Pen paths follow the order of handwritten strokes, including accents.
+const handwriting = {
+  A: [25, 'M1 33 Q6 11 15 0 Q14 15 25 34', 'M4 20 Q12 21 24 16'],
+  J: [19, 'M0 5 Q9 2 17 2', 'M16 3 Q19 20 13 31 Q5 37 0 25'],
+  K: [23, 'M4 1 Q1 17 1 32', 'M22 2 L4 19 Q13 20 22 33'],
+  U: [24, 'M3 3 Q0 16 2 24 Q4 35 15 30 Q22 27 23 0'],
+  L: [19, 'M5 0 Q2 14 2 31 Q9 29 18 31'],
+  T: [23, 'M0 7 Q10 6 23 0', 'M12 5 Q9 17 10 34'],
+  Ú: [24, 'M3 3 Q0 16 2 24 Q4 35 15 30 Q22 27 23 0', 'M12 -3 Q14 -7 20 -10'],
+  R: [24, 'M4 0 Q2 10 1 32', 'M4 4 Q10 -1 16 3 Q28 13 5 18 Q13 20 23 33'],
+  M: [30, 'M0 34 Q2 22 4 2 Q11 7 15 23 Q23 10 28 1 L29 34'],
+  Ô: [24, 'M16 2 Q7 0 2 12 Q-3 27 8 31 Q16 35 22 24 Q28 11 16 2', 'M7 -3 L14 -9 L20 -4'],
+  Ž: [23, 'M1 5 Q11 5 23 1 Q16 15 2 31 Q10 29 23 31', 'M7 -9 L13 -4 L20 -10'],
+  E: [21, 'M20 2 Q12 5 5 4 Q0 16 1 31 Q11 33 20 28', 'M3 17 Q10 15 17 15'],
+  B: [23, 'M4 0 Q1 15 1 33', 'M4 4 Q15 -1 19 6 Q23 14 4 17 Q19 14 22 22 Q26 33 3 31'],
+  Y: [22, 'M1 1 Q5 11 11 17 L22 0', 'M11 17 Q9 25 10 34'],
+  Ť: [23, 'M0 7 Q10 6 23 0', 'M12 5 Q9 17 10 34', 'M7 -9 L13 -4 L19 -10'],
+  H: [25, 'M5 0 Q1 15 1 32', 'M24 -1 Q20 16 20 34', 'M3 18 Q11 14 23 15'],
+  N: [24, 'M1 34 Q4 16 4 2 Q11 11 21 32 Q20 20 23 0'],
+  I: [12, 'M0 4 Q5 1 12 1', 'M6 3 Q4 20 5 31', 'M0 32 Q5 29 11 31'],
+  O: [24, 'M16 2 Q7 0 2 12 Q-3 27 8 31 Q16 35 22 24 Q28 11 16 2'],
+  C: [23, 'M22 5 Q13 -4 5 7 Q-4 23 7 31 Q14 36 23 28'],
+  D: [24, 'M4 1 Q2 15 1 32', 'M4 3 Q24 1 23 16 Q21 33 2 32'],
+  F: [21, 'M2 32 Q2 16 5 3 Q13 2 21 0', 'M4 16 L17 14'],
+  G: [25, 'M23 5 Q14 -5 5 7 Q-3 23 7 31 Q17 37 23 25 L23 19 L14 20'],
+  P: [22, 'M4 1 L1 33', 'M4 3 Q14 -2 20 5 Q28 17 4 19'],
+  Q: [25, 'M16 2 Q7 0 2 12 Q-3 27 8 31 Q16 35 22 24 Q28 11 16 2', 'M14 23 L25 35'],
+  S: [22, 'M21 5 Q12 -3 5 4 Q-3 13 10 16 Q25 20 19 29 Q12 38 1 29'],
+  V: [24, 'M1 1 Q4 22 11 33 Q15 19 23 1'],
+  W: [33, 'M1 1 Q4 20 8 33 L16 14 L22 33 Q28 20 32 0'],
+  X: [24, 'M1 1 Q13 15 23 33', 'M23 1 Q10 15 1 33'],
+  Z: [23, 'M1 5 Q11 5 23 1 Q16 15 2 31 Q10 29 23 31'],
+  '0': [23, 'M15 2 Q6 -2 2 12 Q-2 28 8 32 Q18 37 21 21 Q27 5 15 2'],
+  '1': [15, 'M2 9 L11 2 L9 33'],
+  '2': [22, 'M2 8 Q11 -4 19 4 Q28 12 2 32 Q14 29 21 32'],
+  '3': [22, 'M2 4 Q23 -5 20 8 Q18 13 10 15 Q26 16 20 27 Q14 37 1 29'],
+  '4': [22, 'M15 1 L1 22 L21 21', 'M16 9 L15 33'],
+  '5': [22, 'M21 2 L5 3 L3 17 Q18 9 21 21 Q23 35 2 30'],
+  '6': [23, 'M20 3 Q5 -3 2 20 Q0 34 12 32 Q24 30 21 20 Q18 12 4 20'],
+  '7': [22, 'M1 5 L21 2 Q12 15 8 33'],
+  '8': [23, 'M13 16 Q-4 7 7 2 Q18 -3 21 7 Q23 12 12 17 Q-4 23 3 30 Q11 37 21 28 Q27 22 13 16'],
+  '9': [23, 'M19 17 Q4 26 2 13 Q0 0 12 1 Q26 2 21 20 Q18 33 5 33'],
+  '.': [8, 'M3 31 l1 1'], ',': [8, 'M5 30 l-3 6'],
+  ':': [8, 'M4 13 l1 1', 'M3 31 l1 1'],
+  '!': [9, 'M5 1 L4 23', 'M3 31 l1 1'],
+  '?': [22, 'M1 7 Q9 -4 18 2 Q28 10 13 17 Q8 21 10 24', 'M9 31 l1 1'],
+  '-': [15, 'M2 17 L13 16'], '–': [21, 'M1 18 L20 16'],
+  '/': [16, 'M14 1 L2 33'], ' ': [12]
+};
+const accents = {
+  '́': 'M8 -3 Q12 -7 17 -10', '̌': 'M5 -9 L11 -4 L18 -10',
+  '̂': 'M5 -3 L11 -9 L18 -4', '̈': 'M7 -6 l1 1 M16 -6 l1 1',
+  '̊': 'M14 -10 Q6 -11 8 -5 Q12 0 16 -5 Q18 -8 14 -10',
+  '̀': 'M6 -10 L14 -3'
+};
+const glyphCache = new Map();
+function glyphFor(letter) {
+  if (handwriting[letter]) return handwriting[letter];
+  if (glyphCache.has(letter)) return glyphCache.get(letter);
+  const [base,...marks] = [...letter.normalize('NFD')];
+  let glyph;
+  if (handwriting[base] && marks.length && marks.every(mark=>accents[mark])) {
+    glyph = [...handwriting[base],...marks.flatMap(mark=>accents[mark].split(/ (?=M)/))];
+  } else {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const font = 'bold 42px sans-serif';
+    ctx.font = font;
+    const advance = Math.ceil(ctx.measureText(letter).width);
+    canvas.width = advance+8;
+    canvas.height = 58;
+    ctx.font = font;
+    ctx.fillText(letter,4,43);
+    const pixels = ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    const points = [];
+    for (let x=0;x<canvas.width;x+=2) for (let y=0;y<canvas.height;y+=2) {
+      if (pixels[(y*canvas.width+x)*4+3]>100) points.push({x:x-4,y:y-12});
+    }
+    const step = .62;
+    glyph = [advance,...(points.length ? [{
+      getTotalLength:()=>step*(points.length-1),
+      getPointAtLength:distance=>points[Math.min(points.length-1,Math.round(distance/step))]
+    }] : [])];
+  }
+  glyphCache.set(letter,glyph);
+  return glyph;
+}
+const characters = new Intl.Segmenter(undefined,{granularity:'grapheme'});
+function layoutText(text) {
+  const lines = [];
+  for (const paragraph of text.toUpperCase().split(/\n/)) {
+    let line = [];
+    let used = 0;
+    for (const word of paragraph.trim().split(/\s+/)) {
+      if (!word) continue;
+      const glyphs = Array.from(characters.segment(word),part=>glyphFor(part.segment));
+      const size = glyphs.reduce((sum,glyph)=>sum+glyph[0]+2,0);
+      if (used && used+size+14>410) {
+        lines.push(line);
+        line = [];
+        used = 0;
+      }
+      if (used) {
+        line.push(handwriting[' ']);
+        used += 14;
+      }
+      line.push(...glyphs);
+      used += size;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+function beginWriting() {
+  const value = byId('titleText').value.trim();
+  if (!value) {
+    byId('titleText').focus();
+    return;
+  }
+  reset();
+  setPaused(false);
+  variant++;
+  const lines = layoutText(value);
+  const lineWidths = lines.map(line => line.reduce((sum,glyph) => sum+glyph[0]+2,0));
+  const scale = Math.min(width*.82/Math.max(...lineWidths), height*.61/Math.max(52,lines.length*50));
+  const indigo = inkStrength('#241278');
+  const radius = Math.min(width, height);
+  const strokes = [];
+  let distance = 0;
+  let letterIndex = 0;
+  lines.forEach((line, index) => {
+    let x = (width-lineWidths[index]*scale)/2;
+    const y = height/2 + (index-(lines.length-1)/2)*50*scale - 19*scale;
+    dab(width*.50,y+22*scale,radius*.43,null,.97);
+    for (const [advance,...paths] of line) {
+      const seed = variant * 29 + letterIndex++;
+      const baseline = (noise(seed, 12)-.5)*5;
+      const stretch = .91 + noise(seed, 13)*.23;
+      const slant = (noise(seed, 14)-.5)*.24;
+      for (const data of paths) {
+        let path = data;
+        const fallback = typeof data !== 'string';
+        if (!fallback) {
+          path = document.createElementNS('http://www.w3.org/2000/svg','path');
+          path.setAttribute('d',data);
+        }
+        const length = path.getTotalLength();
+        strokes.push({
+          path, length, fallback, x, y:y+baseline*scale, stretch, slant,
+          seed:variant * 97 + strokes.length, start:distance, end:distance+length*scale
+        });
+        distance += length*scale + 4*scale;
+      }
+      distance += 1.8*scale;
+      x += (advance+2)*scale;
+    }
+    distance += 12*scale;
+  });
+  writing = {strokes, scale, color:indigo, speed:distance/Math.max(4900,strokes.length*70), position:0, index:0, sample:0};
+}
+function drawWriting(elapsed) {
+  const pen = writing;
+  pen.position += pen.speed*elapsed;
+  while (pen.index < pen.strokes.length) {
+    const stroke = pen.strokes[pen.index];
+    const visible = (pen.position-stroke.start)/pen.scale;
+    if (visible < 0) break;
+    while (pen.sample <= Math.min(visible,stroke.length)) {
+      const point = stroke.path.getPointAtLength(pen.sample);
+      const key = stroke.seed * 7;
+      const pooling = paperNoise(pen.sample/3.3, key);
+      const grain = paperNoise(pen.sample/1.1, key+1);
+      const pressure = (.39 + 1.53 * pooling * pooling) * (.86 + noise(variant, 30)*.28);
+      const broken = !stroke.fallback && pooling < .33 && grain < .41;
+      if (!broken) {
+        const jitter = (grain-.5)*1.6;
+        dab(stroke.x+(point.x + point.y*stroke.slant + jitter)*pen.scale,
+          stroke.y+(point.y*stroke.stretch + jitter*.42)*pen.scale,
+          Math.max(.65, 2.5*pen.scale*pressure),pen.color,.22 + .24*pooling);
+      }
+      pen.sample += .62;
+    }
+    if (pen.position < stroke.end) break;
+    pen.index++;
+    pen.sample = 0;
+  }
+  if (pen.index === pen.strokes.length) writing = null;
+}
+function beginBlot() {
+  reset();
+  setPaused(false);
+  variant++;
+  const color = inkStrength('#241278');
+  const unit = Math.min(width,height);
+  const cx = width/2, cy = height/2;
+  const angle = (noise(variant,51)-.5)*1.1;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const shape = byId('shape').value;
+  function drop(x,y,r,amount) {
+    const px = cx+unit*(x*cos-y*sin);
+    const py = cy+unit*(x*sin+y*cos);
+    dab(px,py,unit*r*1.14,null,.86);
+    dab(px,py,unit*r,color,amount);
+  }
+  if (shape === 'streak') {
+    for (let i=0;i<24;i++) {
+      const t = i/23;
+      const wobble = (paperNoise(i/4,variant)-.5)*.11;
+      drop((t-.5)*.70, wobble+.09*Math.sin(t*5),
+        .018+.10*Math.sin(Math.PI*(.1+.89*t))**1.3, .11+noise(i,variant)*.20);
+    }
+  } else if (shape === 'ring') {
+    for (let i=0;i<58;i++) {
+      const t = i/58 * Math.PI*2;
+      if (paperNoise(i/3,variant)<.26) continue;
+      const drift = .24+(paperNoise(i/5,variant+3)-.5)*.046;
+      drop(Math.cos(t)*drift,Math.sin(t)*drift*.85,
+        .013+.049*paperNoise(i/3,variant+4),.15+.27*noise(i,variant));
+    }
+  } else {
+    drop(0,0,shape==='splash'?.105:.16,.46);
+    const count = shape==='splash' ? 22 : 13;
+    for (let i=0;i<count;i++) {
+      const t = noise(i,variant+2)*Math.PI*2;
+      const spread = noise(i,variant+3);
+      const distance = shape==='splash' ? .09+.31*spread : .045+.18*spread;
+      const radius = shape==='splash' ? .009+.065*(1-spread)**2 : .043+.095*noise(i,variant+4);
+      drop(Math.cos(t)*distance,Math.sin(t)*distance,radius,.21+.38*noise(i,variant+5));
+    }
+  }
+}
+const elementPaths = {
+  arrow: ['M-65 3 C-26 -5 23 5 61 -2','M36 -23 Q51 -12 66 -2 Q51 4 35 23'],
+  curve: ['M-63 25 C-40 -43 13 -46 62 8','M36 5 Q49 8 65 12 Q61 -1 61 -20'],
+  double: ['M-61 1 C-21 -4 23 6 61 -2','M-38 -19 Q-51 -9 -65 1 Q-51 9 -38 21','M37 -22 Q51 -13 65 -2 Q50 8 38 20'],
+  underline: ['M-67 4 C-34 -12 7 -10 67 -7','M-55 16 Q0 1 61 5'],
+  cross: ['M-32 -31 Q3 2 34 31','M31 -35 Q-6 7 -34 31'],
+  star: ['M-1 -37 Q4 -2 -1 37','M-36 -14 Q0 -2 35 18','M-30 24 Q-2 2 31 -24']
+};
+function beginElement() {
+  reset();
+  setPaused(false);
+  variant++;
+  const color = inkStrength('#241278');
+  const unit = Math.min(width,height);
+  const scale = unit/184;
+  const x = width/2, y = height/2;
+  const angle = Number(byId('direction').value)*Math.PI/180 + (noise(variant,19)-.5)*.13;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const strokes = [];
+  let distance = 0;
+  dab(x,y,unit*.42,null,.88);
+  for (const data of elementPaths[byId('elementShape').value]) {
+    const curve = document.createElementNS('http://www.w3.org/2000/svg','path');
+    curve.setAttribute('d',data);
+    const length = curve.getTotalLength();
+    const path = {
+      getPointAtLength(at) {
+        const point = curve.getPointAtLength(at);
+        return {x:point.x*cos-point.y*sin, y:point.x*sin+point.y*cos};
+      }
+    };
+    strokes.push({path,length,x,y,stretch:1,slant:0,seed:variant*97+strokes.length,
+      start:distance,end:distance+length*scale});
+    distance += (length+6)*scale;
+  }
+  writing = {strokes,scale,color,speed:distance/2300,position:0,index:0,sample:0};
+}
+const modes = {
+  title:{button:'modeTitle',panel:'titleControls',start:beginWriting,subject:'text',label:'Animovaný název filmu'},
+  blot:{button:'modeBlot',panel:'blotControls',start:beginBlot,subject:'kaňku',label:'Rozpíjející se kaňka'},
+  element:{button:'modeElement',panel:'elementControls',start:beginElement,subject:'prvek',label:'Animovaný grafický prvek'}
+};
+function selectMode(nextMode) {
+  if (mode===nextMode) return;
+  mode = nextMode;
+  for (const [key,details] of Object.entries(modes)) {
+    const selected = key===mode;
+    byId(details.button).setAttribute('aria-pressed',selected);
+    byId(details.panel).hidden = !selected;
+  }
+  const {subject,label,start} = modes[mode];
+  byId('textExport').textContent = 'Stáhnout jen '+subject+' · PNG';
+  byId('printPng').textContent = 'Stáhnout '+subject+' pro tisk · PNG';
+  byId('svgExport').textContent = 'Stáhnout '+subject+' v křivkách · SVG';
+  byId('sheet').setAttribute('aria-label',label);
+  byId('exportStatus').textContent = '';
+  start();
+}
+function setPaused(value) {
+  paused = value;
+  byId('pause').setAttribute('aria-pressed',paused);
+  byId('pause').textContent = paused ? 'Pokračovat' : 'Pozastavit';
+}
+byId('bleed').oninput = () => {
+  bleed = Number(byId('bleed').value)/100;
+  byId('bleedValue').value = byId('bleed').value + ' %';
+  dirty = true;
+};
+byId('pause').onclick = () => setPaused(!paused);
+byId('animate').onclick = beginWriting;
+byId('modeTitle').onclick = () => selectMode('title');
+byId('modeBlot').onclick = () => selectMode('blot');
+byId('shape').onchange = beginBlot;
+byId('newBlot').onclick = beginBlot;
+byId('modeElement').onclick = () => selectMode('element');
+byId('elementShape').onchange = beginElement;
+byId('direction').onchange = beginElement;
+byId('newElement').onclick = beginElement;
+byId('format').onchange = () => modes[mode].start();
+byId('background').onchange = updateBackground;
+byId('pick').onclick = () => byId('upload').click();
+byId('upload').onchange = async () => {
+  const file = byId('upload').files[0];
+  if (!file) return;
+  const version = ++uploadVersion;
+  const url = URL.createObjectURL(file);
+  const upload = new Image();
+  upload.src = url;
+  try {
+    await upload.decode();
+    if (version !== uploadVersion) return;
+    customBackground = upload;
+    byId('background').querySelector('[value=custom]').hidden = false;
+    byId('background').value = 'custom';
+    byId('uploadStatus').textContent = '';
+    updateBackground();
+  } catch {
+    if (version === uploadVersion) byId('uploadStatus').textContent = 'Obrázek se nepodařilo načíst.';
+  } finally {
+    URL.revokeObjectURL(url);
+    if (version === uploadVersion) byId('upload').value = '';
+  }
+};
+function drawVideoFrame(settleTime) {
+  const {recorder,context:frame,canvas} = video;
+  if (recorder.state!=='recording') return;
+  frame.fillStyle = '#fff';
+  frame.fillRect(0,0,canvas.width,canvas.height);
+  frame.drawImage(sheet,0,0,canvas.width,canvas.height);
+  video.settling += settleTime;
+  if (video.settling>=3000) recorder.stop();
+}
+function exportVideo() {
+  if (video) return;
+  const status = byId('exportStatus');
+  if (mode==='title' && !byId('titleText').value.trim()) {
+    status.textContent = 'Nejdřív zadej text.';
+    return;
+  }
+  const canvas = document.createElement('canvas');
+  if (!canvas.captureStream || typeof MediaRecorder==='undefined') {
+    status.textContent = 'Tento prohlížeč neumí nahrát video z plátna.';
+    return;
+  }
+  [canvas.width,canvas.height] = formats[byId('format').value];
+  const frame = canvas.getContext('2d',{alpha:false});
+  const candidates = ['video/mp4;codecs=avc1.420034','video/mp4','video/webm;codecs=vp9','video/webm'];
+  const mimeType = candidates.find(type=>MediaRecorder.isTypeSupported(type));
+  const controls = Array.from(byId('controls').querySelectorAll('button,select,input,textarea'))
+    .filter(control=>!control.disabled);
+  let stream;
+  try {
+    frame.imageSmoothingQuality = 'high';
+    frame.fillStyle = '#fff';
+    frame.fillRect(0,0,canvas.width,canvas.height);
+    stream = canvas.captureStream(30);
+    const options = {videoBitsPerSecond:8000000};
+    if (mimeType) options.mimeType = mimeType;
+    const recorder = new MediaRecorder(stream,options);
+    const chunks = [];
+    let failed = false;
+    const subject = mode==='blot' ? 'kanka' : modes[mode].subject;
+    const finish = message => {
+      stream.getTracks().forEach(track=>track.stop());
+      controls.forEach(control=>{ control.disabled = false; });
+      video = null;
+      status.textContent = message;
+    };
+    recorder.addEventListener('dataavailable',event=>{
+      if (event.data.size) chunks.push(event.data);
+    });
+    recorder.addEventListener('error',()=>{
+      failed = true;
+      finish('Video se nepodařilo nahrát.');
+    });
+    recorder.addEventListener('stop',()=>{
+      if (failed) return;
+      if (!chunks.length) {
+        finish('Prohlížeč nevytvořil video.');
+        return;
+      }
+      const type = recorder.mimeType || chunks[0].type || 'video/webm';
+      const extension = type.includes('mp4') ? 'mp4' : 'webm';
+      const url = URL.createObjectURL(new Blob(chunks,{type}));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'rozpijeni-'+subject+'-'+canvas.width+'x'+canvas.height+'.'+extension;
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),10000);
+      finish('Video je připravené ke stažení.');
+    });
+    variant--;
+    modes[mode].start();
+    render();
+    frame.drawImage(sheet,0,0,canvas.width,canvas.height);
+    recorder.start();
+    video = {recorder,context:frame,canvas,settling:0};
+    controls.forEach(control=>{ control.disabled = true; });
+    status.textContent = 'Nahrávám animaci… Nech kartu otevřenou.';
+  } catch {
+    stream?.getTracks().forEach(track=>track.stop());
+    status.textContent = 'Video se nepodařilo spustit.';
+  }
+}
+byId('videoExport').onclick = exportVideo;
+function exportPng(textOnly, maxSide = 0) {
+  renderTitle();
+  const subject = mode==='blot' ? 'kanka' : modes[mode].subject;
+  const output = document.createElement('canvas');
+  const [baseWidth,baseHeight] = formats[byId('format').value];
+  const scale = maxSide ? maxSide/Math.max(baseWidth,baseHeight) : 1;
+  output.width = Math.round(baseWidth*scale);
+  output.height = Math.round(baseHeight*scale);
+  const ctx = output.getContext('2d');
+  if (!ctx) {
+    byId('exportStatus').textContent = 'Prohlížeč nezvládl vytvořit plátno pro export.';
+    return;
+  }
+  byId('exportStatus').textContent = '';
+  ctx.imageSmoothingQuality = 'high';
+  if (!textOnly) {
+    if (byId('background').value === 'custom' && customBackground) {
+      drawUpload(ctx,output.width,output.height);
+    } else {
+      ctx.drawImage(backdrop,0,0,output.width,output.height);
+    }
+  }
+  ctx.drawImage(titleLayer,0,0,output.width,output.height);
+  output.toBlob(blob => {
+    if (!blob) {
+      byId('exportStatus').textContent = 'Prohlížeč PNG nevytvořil. Zkus běžný export.';
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const name = textOnly ? 'rozpijeni-'+subject : 'rozpijeni';
+    link.download = name + '-' + output.width + 'x' + output.height + '.png';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url),10000);
+  },'image/png');
+}
+function traceTitle(pixels, w, h, threshold) {
+  const stride = w+1;
+  const edges = new Map();
+  const mask = new Uint8Array(w*h);
+  const alpha = (x,y) => x>=0 && y>=0 && x<w && y<h ? pixels[(y*w+x)*4+3] : 0;
+  for (let y=0;y<h;y++) for (let x=0;x<w;x++) {
+    const center = 4*alpha(x,y);
+    const sides = 2*(alpha(x-1,y)+alpha(x+1,y)+alpha(x,y-1)+alpha(x,y+1));
+    const corners = alpha(x-1,y-1)+alpha(x+1,y-1)+alpha(x-1,y+1)+alpha(x+1,y+1);
+    mask[y*w+x] = center+sides+corners >= threshold*16;
+  }
+  const filled = (x,y) => x>=0 && y>=0 && x<w && y<h && mask[y*w+x];
+  function edge(from,to,direction) {
+    if (!edges.has(from)) edges.set(from,[]);
+    edges.get(from).push({to,direction});
+  }
+  for (let y=0;y<h;y++) for (let x=0;x<w;x++) {
+    if (!filled(x,y)) continue;
+    const corner = y*stride+x;
+    if (!filled(x,y-1)) edge(corner,corner+1,0);
+    if (!filled(x+1,y)) edge(corner+1,corner+1+stride,1);
+    if (!filled(x,y+1)) edge(corner+stride+1,corner+stride,2);
+    if (!filled(x-1,y)) edge(corner+stride,corner,3);
+  }
+  const contours = [];
+  while (edges.size) {
+    const start = edges.keys().next().value;
+    const points = [];
+    let vertex = start;
+    let direction = edges.get(start)[0].direction;
+    do {
+      points.push([vertex%stride,Math.floor(vertex/stride)]);
+      const options = edges.get(vertex);
+      // Keep diagonal contacts as separate contours by taking the right turn first.
+      const turnOrder = [1,0,3,2];
+      const index = options.reduce((best,option,index) =>
+        turnOrder.indexOf((option.direction-direction+4)%4) <
+        turnOrder.indexOf((options[best].direction-direction+4)%4) ? index : best,0);
+      const [nextEdge] = options.splice(index,1);
+      if (!options.length) edges.delete(vertex);
+      vertex = nextEdge.to;
+      direction = nextEdge.direction;
+    } while (vertex!==start);
+    points.push(points[0]);
+    contours.push(simplifyContour(points));
+  }
+  return contours;
+}
+function simplifyContour(points) {
+  const keep = new Uint8Array(points.length);
+  const stack = [[0,points.length-1]];
+  keep[0] = keep[points.length-1] = 1;
+  while (stack.length) {
+    const [first,last] = stack.pop();
+    const [x,y] = points[first];
+    const dx = points[last][0]-x, dy = points[last][1]-y;
+    const length = dx*dx+dy*dy;
+    let farthest = first;
+    let error = .65*.65;
+    for (let i=first+1;i<last;i++) {
+      const px = points[i][0]-x, py = points[i][1]-y;
+      const t = length ? clamp((px*dx+py*dy)/length,0,1) : 0;
+      const deviation = (px-t*dx)**2+(py-t*dy)**2;
+      if (deviation>error) {
+        error = deviation;
+        farthest = i;
+      }
+    }
+    if (farthest!==first) {
+      keep[farthest] = 1;
+      stack.push([first,farthest],[farthest,last]);
+    }
+  }
+  return points.slice(0,-1).filter((_,i)=>keep[i]);
+}
+function roundedPath(points) {
+  const midpoint = (a,b) => (a[0]+b[0])/2+' '+(a[1]+b[1])/2;
+  let path = 'M'+midpoint(points.at(-1),points[0]);
+  for (let i=0;i<points.length;i++) {
+    path += 'Q'+points[i].join(' ')+' '+midpoint(points[i],points[(i+1)%points.length]);
+  }
+  return path+'Z';
+}
+function exportSvg() {
+  renderTitle();
+  const paths = traceTitle(image.data,width,height,46).filter(points=>points.length>=3);
+  if (!paths.length) {
+    byId('exportStatus').textContent = 'Počkej, až se objeví první tah.';
+    return;
+  }
+  byId('exportStatus').textContent = '';
+  const [outWidth,outHeight] = formats[byId('format').value];
+  const geometry = paths.map(roundedPath).join('');
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="'+outWidth+'" height="'+outHeight+
+    '" viewBox="0 0 '+width+' '+height+'" preserveAspectRatio="none"><path fill="#241278" fill-rule="evenodd" d="'+geometry+'"/></svg>';
+  const url = URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'rozpijeni-'+(mode==='blot' ? 'kanka' : modes[mode].subject)+'-krivky.svg';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url),10000);
+}
+byId('svgExport').onclick = exportSvg;
+byId('export').onclick = () => exportPng(false);
+byId('textExport').onclick = () => exportPng(true);
+byId('printPng').onclick = () => exportPng(true,8000);
+beginWriting();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
